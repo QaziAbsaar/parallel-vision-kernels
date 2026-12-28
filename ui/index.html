@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Row Split</title>
+<style>
+  @font-face { font-family: "Fira UI"; src: url(/fonts/FiraSans-Regular.otf); font-weight: 400; font-display: swap; }
+  @font-face { font-family: "Fira UI"; src: url(/fonts/FiraSans-Medium.otf); font-weight: 500; font-display: swap; }
+  @font-face { font-family: "Fira UI"; src: url(/fonts/FiraSans-SemiBold.otf); font-weight: 600; font-display: swap; }
+  @font-face { font-family: "Fira Numbers"; src: url(/fonts/FiraSansCompressed-ExtraBold.otf); font-weight: 800; font-display: swap; }
+
+  :root {
+    --paper: #e8ece9;   /* page */
+    --sheet: #f6f8f5;   /* raised surfaces */
+    --ink: #13212b;     /* text, primary action */
+    --graphite: #56636b;/* secondary text */
+    --rule: #c7d0cb;    /* lines */
+    --ok: #2f8f5b; --bad: #b83a2e;
+    --r0: #e4572e; --r1: #2e86ab; --r2: #e0a030; --r3: #3bb273;
+    --r4: #7768ae; --r5: #d9558f; --r6: #17a8a5; --r7: #8c6a4f;
+    --ui: "Fira UI", "Fira Sans", system-ui, sans-serif;
+    --num: "Fira Numbers", "Fira Sans Compressed", "Fira UI", sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --paper: #161b1f; --sheet: #1e2429; --ink: #e3e8e5; --graphite: #9aa6ad; --rule: #313a41;
+            --ok: #4cc283; --bad: #ec6a5e; }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 400 15px/1.5 var(--ui);
+         font-variant-numeric: tabular-nums; }
+  h1, h2, p { margin: 0; }
+  button, input { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--r1); outline-offset: 2px; }
+  [hidden] { display: none !important; }
+
+  /* ---------- top bar ---------- */
+  .top { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 32px;
+         padding: 18px 28px; border-bottom: 1px solid var(--rule); }
+  .brand h1 { font: 800 30px/1 var(--num); letter-spacing: .01em; }
+  .brand p { color: var(--graphite); font-size: 14px; margin-top: 3px; }
+  .path { list-style: none; display: flex; align-items: stretch; margin: 0 0 0 auto; padding: 0; }
+  .path li { position: relative; padding: 4px 18px 6px; border-left: 1px solid var(--rule); font-weight: 500; font-size: 14px; }
+  .path li:first-child { border-left: 0; padding-left: 0; }
+  .path small { display: block; color: var(--graphite); font-weight: 400; font-size: 12.5px; }
+  .path li::after { content: ""; position: absolute; left: 18px; right: 18px; bottom: 0; height: 2px;
+                    background: var(--ink); transform: scaleX(0); transform-origin: left; }
+  .path li:first-child::after { left: 0; }
+  .busy .path li::after { animation: travel 1.6s linear infinite; }
+  .busy .path li:nth-child(2)::after { animation-delay: .4s; }
+  .busy .path li:nth-child(3)::after { animation-delay: .8s; }
+  .busy .path li:nth-child(4)::after { animation-delay: 1.2s; }
+  @keyframes travel { 0% { transform: scaleX(0); } 25% { transform: scaleX(1); } 50%, 100% { transform: scaleX(1); opacity: 0; } }
+  .status { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--graphite); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--rule); flex: none; }
+  .dot.on { background: var(--ok); } .dot.off { background: var(--bad); }
+
+  .banner { margin: 0; padding: 10px 28px; background: var(--bad); color: #fff; font-size: 14px; }
+  .banner code { font-family: inherit; font-weight: 600; background: rgba(255,255,255,.16); padding: 1px 6px; border-radius: 3px; }
+
+  /* ---------- layout ---------- */
+  .layout { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 0; min-height: calc(100vh - 80px); }
+  .rail { padding: 22px 28px 28px; border-right: 1px solid var(--rule); }
+  .rail section + section, .rail .actions { margin-top: 26px; }
+  .rail h2, .main h2 { font-size: 15px; font-weight: 600; margin-bottom: 10px; }
+  .main { padding: 22px 28px 40px; min-width: 0; }
+
+  /* image picker */
+  .drop { display: block; border: 1.5px dashed var(--graphite); border-radius: 6px; padding: 16px 14px;
+          cursor: pointer; background: var(--sheet); }
+  .drop:hover, .drop.over { border-color: var(--ink); border-style: solid; }
+  .drop:focus-within { outline: 2px solid var(--r1); outline-offset: 2px; }
+  .drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  .drop strong { display: block; font-weight: 600; }
+  .drop span { color: var(--graphite); font-size: 13.5px; }
+  .file-meta { font-size: 13.5px; margin-top: 8px; word-break: break-all; }
+  .samples { display: flex; gap: 4px 14px; margin-top: 10px; align-items: baseline; flex-wrap: wrap; font-size: 13.5px; color: var(--graphite); }
+  .linkish { border: 0; background: none; padding: 0; color: var(--ink); text-decoration: underline;
+             text-underline-offset: 3px; cursor: pointer; font-size: 13.5px; }
+
+  /* option lists */
+  .options { display: grid; gap: 4px; }
+  .opt { text-align: left; border: 1px solid transparent; background: none; border-radius: 6px; padding: 8px 10px; cursor: pointer; }
+  .opt b { display: block; font-weight: 500; }
+  .opt span { display: block; color: var(--graphite); font-size: 13px; line-height: 1.35; }
+  .opt:hover { background: var(--sheet); }
+  .opt[aria-pressed="true"] { background: var(--sheet); border-color: var(--ink); }
+  .procs { display: grid; grid-template-columns: repeat(8, 1fr); border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
+  .procs button { border: 0; border-left: 1px solid var(--rule); background: var(--sheet); padding: 9px 0; cursor: pointer; font-weight: 500; }
+  .procs button:first-child { border-left: 0; }
+  .procs button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+  .hint { color: var(--graphite); font-size: 13.5px; margin-top: 8px; }
+
+  .btn { width: 100%; border-radius: 6px; padding: 12px; font-weight: 600; cursor: pointer; border: 1px solid var(--ink); }
+  .btn.primary { background: var(--ink); color: var(--paper); }
+  .btn.secondary { background: transparent; margin-top: 8px; font-weight: 500; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .msg { font-size: 13.5px; margin-top: 10px; min-height: 1.5em; }
+  .msg.err { color: var(--bad); }
+
+  /* ---------- stage ---------- */
+  .stage-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; margin-bottom: 12px; }
+  .tabs { display: inline-flex; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
+  .tabs button { border: 0; border-left: 1px solid var(--rule); background: var(--sheet); padding: 6px 14px; cursor: pointer; font-size: 14px; }
+  .tabs button:first-child { border-left: 0; }
+  .tabs button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+  .tabs button:disabled { color: var(--graphite); cursor: not-allowed; }
+  .check { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; cursor: pointer; }
+  .check input { accent-color: var(--ink); width: 16px; height: 16px; }
+  .stage-bar .spacer { flex: 1; }
+  .dl { color: var(--ink); font-size: 14px; text-underline-offset: 3px; }
+
+  .stage { background: var(--sheet); border: 1px solid var(--rule); border-radius: 8px; height: min(62vh, 640px);
+           min-height: 300px; display: grid; place-items: center; padding: 14px; position: relative; }
+  .empty { text-align: center; max-width: 34ch; color: var(--graphite); }
+  .empty b { display: block; color: var(--ink); font-weight: 600; font-size: 17px; margin-bottom: 4px; }
+  .frame { position: relative; max-width: 100%; max-height: 100%; }
+  .frame img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .frame #img-res { clip-path: inset(0 0 var(--hide-bottom, 0%) var(--hide-left, 0%)); }
+  .frame canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .divider { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.35);
+             left: var(--split, 50%); transform: translateX(-1px); pointer-events: none; }
+  .divider::after { content: "◂ ▸"; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+                    background: #fff; color: #13212b; font-size: 12px; padding: 4px 6px; border-radius: 4px; white-space: nowrap; }
+  .frame:has(#compare:focus-visible) .divider::after { outline: 2px solid var(--r1); }
+  #compare { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
+  .tag { position: absolute; bottom: 8px; background: rgba(19,33,43,.78); color: #fff; font-size: 12.5px; padding: 2px 8px; border-radius: 4px; pointer-events: none; }
+
+  /* ---------- readout ---------- */
+  .readout { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px 40px; padding: 22px 0 18px; border-bottom: 1px solid var(--rule); }
+  .big { font: 800 52px/0.95 var(--num); }
+  .big.idle { color: var(--rule); }
+  .big + p { color: var(--graphite); font-size: 13.5px; margin-top: 6px; }
+  .small-stats { display: grid; grid-template-columns: auto auto; gap: 2px 14px; font-size: 14px; margin-left: auto; }
+  .small-stats dt { color: var(--graphite); } .small-stats dd { margin: 0; text-align: right; font-weight: 500; }
+
+  .lower { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 36px; padding-top: 22px; }
+  .ranks { list-style: none; margin: 0; padding: 0; }
+  .ranks li { display: grid; grid-template-columns: 14px 70px 1fr 74px; align-items: center; gap: 10px;
+              padding: 6px 0; border-bottom: 1px solid var(--rule); font-size: 14px; }
+  .sw { width: 14px; height: 14px; border-radius: 3px; }
+  .ranks .rows { color: var(--graphite); }
+  .meter { height: 6px; border-radius: 3px; background: var(--rule); overflow: hidden; grid-column: 3; }
+  .meter i { display: block; height: 100%; background: var(--ink); }
+  .ranks .ms { text-align: right; font-weight: 500; }
+  .ranks .rowline { grid-column: 3; display: flex; flex-direction: column; gap: 4px; }
+  #chart { width: 100%; height: 240px; display: block; }
+
+  details.log { margin-top: 30px; font-size: 13.5px; }
+  details.log summary { cursor: pointer; color: var(--graphite); }
+  details.log pre { font: 13px/1.5 var(--ui); color: var(--graphite); max-height: 180px; overflow: auto; white-space: pre-wrap; margin: 8px 0 0; }
+
+  /* mode switch + batch */
+  body[data-mode="single"] [data-mode="batch"], body[data-mode="batch"] [data-mode="single"] { display: none !important; }
+  .modes { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--ink); border-radius: 6px; overflow: hidden; margin-bottom: 26px; }
+  .modes button { border: 0; background: transparent; padding: 9px 0; cursor: pointer; font-weight: 600; }
+  .modes button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+  .procs button:disabled { color: var(--rule); cursor: not-allowed; }
+  .progress { display: flex; align-items: center; gap: 14px; font-size: 14px; margin-bottom: 14px; }
+  .progress .track { flex: 1; height: 6px; background: var(--rule); border-radius: 3px; overflow: hidden; }
+  .progress .track i { display: block; height: 100%; width: 0; background: var(--ink); transition: width .2s; }
+  .timeline { background: var(--sheet); border: 1px solid var(--rule); border-radius: 8px; padding: 14px 16px 10px; }
+  .timeline + .timeline { margin-top: 12px; }
+  .timeline h3 { font-size: 14px; font-weight: 600; margin: 0 0 2px; }
+  .timeline p { color: var(--graphite); font-size: 13px; margin-bottom: 8px; }
+  .timeline canvas { width: 100%; display: block; }
+  .thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 12px; }
+  .thumbs figure { margin: 0; }
+  .thumbs img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; border-radius: 4px; border-top: 4px solid; background: var(--sheet); }
+  .thumbs figcaption { font-size: 12.5px; color: var(--graphite); margin-top: 4px; line-height: 1.3; word-break: break-all; }
+  .section-head { display: flex; align-items: baseline; gap: 16px; margin-bottom: 10px; }
+  .section-head h2 { margin: 0; }
+  .batch-empty { background: var(--sheet); border: 1px solid var(--rule); border-radius: 8px; padding: 60px 20px; text-align: center; color: var(--graphite); }
+  .batch-empty b { display: block; color: var(--ink); font-weight: 600; font-size: 17px; margin-bottom: 4px; }
+
+  @media (max-width: 1100px) { .lower { grid-template-columns: 1fr; } }
+  @media (max-width: 860px) {
+    .layout { grid-template-columns: 1fr; }
+    .rail { border-right: 0; border-bottom: 1px solid var(--rule); padding: 18px 16px; }
+    .main { padding: 18px 16px 32px; }
+    .top { padding: 14px 16px; }
+    .path { margin-left: 0; flex-wrap: wrap; row-gap: 6px; }
+    .path li { padding: 2px 12px 4px; }
+    .path li::after { left: 12px; right: 12px; }
+    .stage { height: auto; min-height: 0; padding: 10px; }
+    .small-stats { margin-left: 0; }
+    .big { font-size: 42px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .busy .path li::after { animation: none; transform: scaleX(1); } }
+</style>
+</head>
+<body data-mode="single">
+<header class="top" id="top">
+  <div class="brand">
+    <h1>Row Split</h1>
+    <p>Image filters spread across MPI processes</p>
+  </div>
+  <ol class="path" aria-label="Path of a request">
+    <li>Browser<small>this page</small></li>
+    <li>Gateway<small>socket server</small></li>
+    <li>Compute server<small>XML-RPC</small></li>
+    <li>MPI<small id="path-mpi">4 processes</small></li>
+  </ol>
+  <div class="status" role="status"><span class="dot" id="dot"></span><span id="status-text">Checking compute server…</span></div>
+</header>
+<p class="banner" id="offline" hidden></p>
+
+<div class="layout">
+  <aside class="rail">
+    <div class="modes" id="modes" role="group" aria-label="Mode">
+      <button data-v="single" aria-pressed="true">One image</button>
+      <button data-v="batch" aria-pressed="false">Batch</button>
+    </div>
+
+    <section data-mode="batch">
+      <h2>Images</h2>
+      <label class="drop" id="bdrop">
+        <input type="file" id="bfile" accept="image/*" multiple>
+        <strong>Choose images</strong>
+        <span>or drop several here. Up to 100 at once.</span>
+      </label>
+      <div class="file-meta" id="bfile-meta" hidden></div>
+      <div class="samples"><span style="flex-basis:100%">Or use the test batch:</span>
+        <button class="linkish" id="bsample">24 images, every third one large</button>
+      </div>
+    </section>
+
+    <section data-mode="single">
+      <h2>Image</h2>
+      <label class="drop" id="drop">
+        <input type="file" id="file" accept="image/*">
+        <strong>Choose an image</strong>
+        <span>or drop it here. PNG or JPG, up to 25 megapixels.</span>
+      </label>
+      <div class="file-meta" id="file-meta" hidden></div>
+      <div class="samples"><span style="flex-basis:100%">Or use a test image:</span>
+        <button class="linkish" data-sample="test_512.png">512 px</button>
+        <button class="linkish" data-sample="test_2048.png">2048 px</button>
+        <button class="linkish" data-sample="test_4096.png">4096 px</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>Filter</h2>
+      <div class="options" id="filters" role="group" aria-label="Filter">
+        <button class="opt" data-v="gray"><b>Grayscale</b><span>Each pixel on its own. No rows shared.</span></button>
+        <button class="opt" data-v="blur"><b>Gaussian blur</b><span>5×5 blur in colour. Shares 2 rows with each neighbour.</span></button>
+        <button class="opt" data-v="sobel"><b>Edges</b><span>Sobel on grayscale. Shares 1 row.</span></button>
+        <button class="opt" data-v="pipeline" aria-pressed="true"><b>All three</b><span>Grayscale, blur, then edges. Two row swaps.</span></button>
+      </div>
+    </section>
+
+    <section>
+      <h2>Processes</h2>
+      <div class="procs" id="procs" role="group" aria-label="Number of MPI processes"></div>
+      <p class="hint" id="split-hint">1 runs everything in one process, as the baseline.</p>
+    </section>
+
+    <section data-mode="batch">
+      <h2>How images are handed out</h2>
+      <div class="options" id="schedules" role="group" aria-label="Schedule">
+        <button class="opt" data-v="dynamic" aria-pressed="true"><b>Next free worker</b><span>Process 0 gives a new image to whichever worker finishes first.</span></button>
+        <button class="opt" data-v="static"><b>Fixed split</b><span>Images are dealt out in turn before starting. Each worker keeps its list.</span></button>
+      </div>
+    </section>
+
+    <div class="actions" data-mode="batch">
+      <button class="btn primary" id="brun" disabled>Run batch</button>
+      <button class="btn secondary" id="bcompare" disabled>Compare both ways</button>
+      <p class="msg" id="bmsg" role="status" aria-live="polite"></p>
+    </div>
+
+    <div class="actions" data-mode="single">
+      <button class="btn primary" id="run" disabled>Run filter</button>
+      <button class="btn secondary" id="bench" disabled>Compare 1, 2, 4, 8</button>
+      <p class="msg" id="msg" role="status" aria-live="polite"></p>
+    </div>
+  </aside>
+
+  <main class="main">
+   <div data-mode="single">
+    <div class="stage-bar">
+      <div class="tabs" id="views" role="group" aria-label="View">
+        <button data-v="orig" aria-pressed="true">Original</button>
+        <button data-v="res" disabled>Result</button>
+        <button data-v="compare" disabled>Compare</button>
+      </div>
+      <label class="check"><input type="checkbox" id="show-bands" checked disabled> Show which process did each part</label>
+      <span class="spacer"></span>
+      <a class="dl" id="dl" download="result.png" hidden>Download result</a>
+    </div>
+
+    <div class="stage" id="stage">
+      <div class="empty" id="empty"><b>No image yet</b>Choose an image on the left or use a test image, then run a filter.</div>
+      <div class="frame" id="frame" hidden>
+        <img id="img-orig" alt="Original image">
+        <img id="img-res" alt="Filtered image" hidden>
+        <canvas id="bands" aria-hidden="true"></canvas>
+        <div class="divider" id="divider" hidden></div>
+        <span class="tag" id="tag-l" style="left:8px" hidden>Original</span>
+        <span class="tag" id="tag-r" style="right:8px" hidden>Result</span>
+        <input type="range" id="compare" min="0" max="100" value="50" aria-label="Compare position" hidden>
+      </div>
+    </div>
+
+    <div class="readout" aria-live="polite">
+      <div><div class="big idle" id="t-total">–</div><p id="t-total-label">MPI time</p></div>
+      <div><div class="big idle" id="t-speed">–</div><p id="t-speed-label">Speedup over 1 process</p></div>
+      <dl class="small-stats">
+        <dt>Filtering (slowest process)</dt><dd id="t-comp">–</dd>
+        <dt>Sending rows between processes</dt><dd id="t-comm">–</dd>
+        <dt>Whole request, browser and back</dt><dd id="t-rt">–</dd>
+      </dl>
+    </div>
+
+    <div class="lower">
+      <section>
+        <h2>Work per process</h2>
+        <ul class="ranks" id="ranks"><li style="display:block;color:var(--graphite)">Run a filter to see how the rows were split.</li></ul>
+      </section>
+      <section>
+        <h2>Speedup</h2>
+        <canvas id="chart" width="640" height="240" role="img" aria-label="Speedup chart"></canvas>
+        <p class="hint" id="bench-note">“Compare 1, 2, 4, 8” runs each process count three times and keeps the fastest.</p>
+      </section>
+    </div>
+
+   </div>
+
+   <div data-mode="batch">
+    <div class="batch-empty" id="bempty"><b>No batch yet</b>Choose several images or use the test batch, then run it.</div>
+    <div id="bresults" hidden>
+      <div class="progress"><span id="bprogress-text">0 of 0 done</span><span class="track"><i id="bprogress"></i></span></div>
+      <div class="timeline" id="tl-dynamic-box" hidden>
+        <h3>Next free worker</h3><p id="tl-dynamic-note">Each bar is one image. Colour shows the worker.</p>
+        <canvas id="tl-dynamic" height="10"></canvas>
+      </div>
+      <div class="timeline" id="tl-static-box" hidden>
+        <h3>Fixed split</h3><p id="tl-static-note">Each bar is one image. Colour shows the worker.</p>
+        <canvas id="tl-static" height="10"></canvas>
+      </div>
+
+      <div class="readout" aria-live="polite">
+        <div><div class="big idle" id="b-total">–</div><p id="b-total-label">Total time</p></div>
+        <div><div class="big idle" id="b-gain">–</div><p id="b-gain-label">Run both ways to compare</p></div>
+        <dl class="small-stats">
+          <dt>Images per second</dt><dd id="b-rate">–</dd>
+          <dt>Time workers sat idle</dt><dd id="b-idle">–</dd>
+          <dt>Most images on one worker</dt><dd id="b-max">–</dd>
+        </dl>
+      </div>
+
+      <div class="lower">
+        <section>
+          <h2>Work per worker</h2>
+          <ul class="ranks" id="branks"></ul>
+        </section>
+        <section>
+          <div class="section-head"><h2>Results</h2><a class="dl" id="bzip" hidden>Download all as .zip</a></div>
+          <div class="thumbs" id="bthumbs"></div>
+        </section>
+      </div>
+    </div>
+   </div>
+
+    <details class="log"><summary>Request log</summary><pre id="log"></pre></details>
+  </main>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const RANK_COLORS = [...Array(8)].map((_, i) => getComputedStyle(document.documentElement).getPropertyValue(`--r${i}`).trim());
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const state = { file: null, w: 0, h: 0, filter: "pipeline", procs: 4, view: "orig",
+                last: null, baseline: {}, busy: false, online: false, computeUrl: "" };
+const FILTER_NAMES = { gray: "Grayscale", blur: "Gaussian blur", sobel: "Edges", pipeline: "All three" };
+
+const fmt = (s) => (s < 1 ? `${(s * 1000).toFixed(s < 0.01 ? 1 : 0)} ms` : `${s.toFixed(2)} s`);
+function log(t) { $("log").textContent = `${new Date().toLocaleTimeString()}  ${t}\n` + $("log").textContent; }
+function say(t, err = false) { $("msg").textContent = t; $("msg").className = "msg" + (err ? " err" : ""); }
+
+/* ---------- controls ---------- */
+for (let p = 1; p <= 8; p++) {
+  const b = document.createElement("button");
+  b.textContent = p; b.dataset.v = p; b.setAttribute("aria-pressed", p === state.procs);
+  $("procs").append(b);
+}
+function pressGroup(groupId, value) {
+  [...$(groupId).querySelectorAll("button")].forEach((b) => b.setAttribute("aria-pressed", b.dataset.v === String(value)));
+}
+$("filters").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  state.filter = b.dataset.v; pressGroup("filters", state.filter); updateSpeed();
+});
+$("procs").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  state.procs = Number(b.dataset.v); pressGroup("procs", state.procs); splitHint();
+  $("path-mpi").textContent = `${state.procs} process${state.procs > 1 ? "es" : ""}`;
+});
+function splitHint() {
+  const p = state.procs;
+  if (state.mode === "batch") {
+    $("split-hint").textContent = `Process 0 hands out images. ${p - 1} worker${p > 2 ? "s filter" : " filters"} them.`;
+    return;
+  }
+  if (!state.h) { $("split-hint").textContent = "1 runs everything in one process, as the baseline."; return; }
+  if (p === 1) { $("split-hint").textContent = `One process filters all ${state.h} rows. This is the baseline.`; return; }
+  const base = Math.floor(state.h / p), extra = state.h % p;
+  $("split-hint").textContent = extra
+    ? `${state.h} rows: ${extra} process${extra > 1 ? "es get" : " gets"} ${base + 1} rows, the rest get ${base}.`
+    : `${state.h} rows: each process gets ${base}.`;
+}
+
+/* ---------- image input ---------- */
+function setFile(f) {
+  if (!f || !f.type.startsWith("image/")) { say("That file is not an image. Choose a PNG or JPG.", true); return; }
+  state.file = f; state.last = null; state.baseline = {};
+  const url = URL.createObjectURL(f);
+  const img = $("img-orig");
+  img.onload = () => {
+    state.w = img.naturalWidth; state.h = img.naturalHeight;
+    $("file-meta").hidden = false;
+    $("file-meta").textContent = `${f.name}, ${state.w} × ${state.h}, ${(f.size / 1048576).toFixed(1)} MB`;
+    $("frame").style.aspectRatio = `${state.w} / ${state.h}`;
+    $("empty").hidden = true; $("frame").hidden = false;
+    fitFrame(); setView("orig"); splitHint(); resetReadout();
+    $("views").querySelector('[data-v="res"]').disabled = true;
+    $("views").querySelector('[data-v="compare"]').disabled = true;
+    $("show-bands").disabled = true; $("dl").hidden = true;
+    refreshButtons(); say("Ready. Choose a filter and press Run filter.");
+  };
+  img.onerror = () => say("This image could not be opened. Try a PNG or JPG.", true);
+  img.src = url;
+}
+$("file").addEventListener("change", (e) => setFile(e.target.files[0]));
+const drop = $("drop");
+["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", (e) => setFile(e.dataTransfer.files[0]));
+async function loadSample(name) {
+  say("Loading test image…");
+  const res = await fetch(`/samples/${name}`);
+  if (!res.ok) { say("Test images are missing. Run make_samples.py in the project folder.", true); return; }
+  setFile(new File([await res.blob()], name, { type: "image/png" }));
+}
+document.querySelectorAll("[data-sample]").forEach((b) => b.addEventListener("click", () => loadSample(b.dataset.sample)));
+
+/* ---------- stage ---------- */
+function fitFrame() {
+  // largest box with the image's aspect ratio that fits the stage
+  if (!state.w) return;
+  const st = $("stage"), pad = 32;
+  const narrow = matchMedia("(max-width: 860px)").matches;   // phone: fit width only
+  const maxW = st.clientWidth - pad, maxH = narrow ? Infinity : st.clientHeight - pad;
+  const scale = Math.min(maxW / state.w, maxH / state.h);
+  $("frame").style.width = `${Math.floor(state.w * scale)}px`;
+  $("frame").style.height = `${Math.floor(state.h * scale)}px`;
+  drawBands();
+}
+new ResizeObserver(fitFrame).observe($("stage"));
+
+function setView(v) {
+  state.view = v; pressGroup("views", v);
+  const res = $("img-res"), cmp = v === "compare";
+  res.hidden = v === "orig";
+  $("divider").hidden = $("compare").hidden = $("tag-l").hidden = $("tag-r").hidden = !cmp;
+  res.style.setProperty("--hide-left", cmp ? `${$("compare").value}%` : "0%");
+  drawBands();
+}
+$("views").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b && !b.disabled) setView(b.dataset.v); });
+$("compare").addEventListener("input", (e) => {
+  $("img-res").style.setProperty("--hide-left", `${e.target.value}%`);
+  $("frame").style.setProperty("--split", `${e.target.value}%`);
+});
+$("show-bands").addEventListener("change", drawBands);
+
+function drawBands(revealUpTo = Infinity) {
+  const c = $("bands"), ctx = c.getContext("2d");
+  const W = c.clientWidth, H = c.clientHeight, dpr = devicePixelRatio || 1;
+  c.width = W * dpr; c.height = H * dpr; ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, W, H);
+  const s = state.last && state.last.stats;
+  if (!s || !$("show-bands").checked || state.view === "orig") return;
+  const scale = H / s.height;
+  s.workers.forEach((w, i) => {
+    if (i > revealUpTo) return;
+    const color = RANK_COLORS[w.rank % 8];
+    const y = w.first_row * scale, h = w.rows * scale;
+    ctx.globalAlpha = 0.16; ctx.fillStyle = color; ctx.fillRect(0, y, W, h);
+    ctx.globalAlpha = 1; ctx.fillRect(0, y, 5, h);
+    if (i > 0) { ctx.fillRect(0, y - 1, W, 2); }
+    if (h > 18) {
+      const label = `Process ${w.rank}`;
+      ctx.font = "500 12.5px 'Fira UI', sans-serif";
+      const tw = ctx.measureText(label).width;
+      ctx.fillStyle = color; ctx.fillRect(10, y + 6, tw + 14, 20);
+      ctx.fillStyle = "#fff"; ctx.fillText(label, 17, y + 20);
+    }
+  });
+}
+
+/* Reveal the result band by band, in the order the blocks were gathered */
+function revealResult() {
+  const s = state.last.stats, res = $("img-res");
+  if (reduceMotion || s.workers.length === 1) { res.style.setProperty("--hide-bottom", "0%"); drawBands(); return; }
+  let i = 0;
+  const step = () => {
+    const w = s.workers[i];
+    const shown = (w.first_row + w.rows) / s.height;
+    res.style.setProperty("--hide-bottom", `${(100 * (1 - shown)).toFixed(2)}%`);
+    drawBands(i);
+    if (++i < s.workers.length) setTimeout(step, 110);
+  };
+  res.style.setProperty("--hide-bottom", "100%");
+  step();
+}
+
+/* ---------- jobs ---------- */
+function refreshButtons() {
+  const can = !!state.file && !state.busy && state.online;
+  $("run").disabled = $("bench").disabled = !can;
+  const bcan = typeof B !== "undefined" && B.files.length > 0 && !state.busy && state.online;
+  $("brun").disabled = $("bcompare").disabled = !bcan;
+}
+function setBusy(on) { state.busy = on; $("top").classList.toggle("busy", on); refreshButtons(); }
+
+async function runJob(filter, procs) {
+  let res;
+  try { res = await fetch(`/api/process?filter=${filter}&procs=${procs}`, { method: "POST", body: state.file }); }
+  catch { throw new Error("The gateway is not responding. Check that gateway.py is still running."); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Request failed (HTTP ${res.status}).`);
+  return data;
+}
+
+function resetReadout() {
+  ["t-total", "t-speed", "t-comp", "t-comm", "t-rt"].forEach((id) => ($(id).textContent = "–"));
+  $("t-total").classList.add("idle"); $("t-speed").classList.add("idle");
+  $("t-total-label").textContent = "MPI time"; $("t-speed-label").textContent = "Speedup over 1 process";
+  $("ranks").innerHTML = '<li style="display:block;color:var(--graphite)">Run a filter to see how the rows were split.</li>';
+}
+
+function updateSpeed() {
+  const s = state.last && state.last.stats;
+  const base = s && state.baseline[s.filter];
+  if (!s) return;
+  $("t-speed").classList.toggle("idle", s.processes > 1 && !base);
+  if (s.processes === 1) { $("t-speed").textContent = "1.00×"; $("t-speed-label").textContent = "This run is the baseline"; }
+  else if (base) { $("t-speed").textContent = `${(base / s.total_time).toFixed(2)}×`; $("t-speed-label").textContent = `Faster than 1 process (${fmt(base)})`; }
+  else { $("t-speed").textContent = "–"; $("t-speed-label").textContent = "Run with 1 process first to get the speedup"; }
+}
+
+function showResult(data, animate = true) {
+  const s = data.stats;
+  state.last = data;
+  if (s.processes === 1) state.baseline[s.filter] = Math.min(state.baseline[s.filter] || Infinity, s.total_time);
+  const src = "data:image/png;base64," + data.image;
+  $("img-res").src = src; $("dl").href = src; $("dl").hidden = false;
+  $("dl").download = `${s.filter}_${s.processes}proc.png`;
+  $("views").querySelector('[data-v="res"]').disabled = false;
+  $("views").querySelector('[data-v="compare"]').disabled = false;
+  $("show-bands").disabled = false;
+  if (state.view === "orig") setView("res");
+
+  $("t-total").classList.remove("idle");
+  $("t-total").textContent = fmt(s.total_time);
+  $("t-total-label").textContent = `MPI time, ${FILTER_NAMES[s.filter].toLowerCase()}, ${s.processes} process${s.processes > 1 ? "es" : ""}`;
+  $("t-comp").textContent = fmt(s.compute_time);
+  $("t-comm").textContent = fmt(s.comm_time);
+  $("t-rt").textContent = fmt(s.round_trip);
+  updateSpeed();
+
+  const maxC = Math.max(...s.workers.map((w) => w.compute)) || 1;
+  $("ranks").replaceChildren(...s.workers.map((w) => {
+    const li = document.createElement("li");
+    li.innerHTML = `<span class="sw" style="background:${RANK_COLORS[w.rank % 8]}"></span>
+      <span>Process ${w.rank}</span>
+      <span class="rowline"><span class="rows">Rows ${w.first_row}–${w.first_row + w.rows - 1} (${w.rows}) on ${w.host}</span>
+        <span class="meter"><i style="width:${(100 * w.compute / maxC).toFixed(0)}%"></i></span></span>
+      <span class="ms">${fmt(w.compute)}</span>`;
+    return li;
+  }));
+  $("img-res").onload = () => (animate ? revealResult() : ($("img-res").style.setProperty("--hide-bottom", "0%"), drawBands()));
+}
+
+$("run").addEventListener("click", async () => {
+  setBusy(true); say(`Filtering with ${state.procs} process${state.procs > 1 ? "es" : ""}…`);
+  try {
+    const data = await runJob(state.filter, state.procs);
+    showResult(data);
+    say(`Done. MPI time ${fmt(data.stats.total_time)}.`);
+    log(`${FILTER_NAMES[state.filter]}, ${data.stats.width}×${data.stats.height}, ${state.procs} proc: ${fmt(data.stats.total_time)} MPI, ${fmt(data.stats.round_trip)} total`);
+  } catch (err) { say(err.message, true); log("Error: " + err.message); }
+  setBusy(false);
+});
+
+$("bench").addEventListener("click", async () => {
+  setBusy(true);
+  const rows = [];
+  try {
+    for (const p of [1, 2, 4, 8]) {
+      say(`Comparing: ${p} process${p > 1 ? "es" : ""}, 3 runs…`);
+      let best = null;
+      for (let i = 0; i < 3; i++) {
+        const d = await runJob(state.filter, p);
+        if (!best || d.stats.total_time < best.stats.total_time) best = d;
+      }
+      rows.push({ p, t: best.stats.total_time });
+      showResult(best, false);
+      log(`Compare ${FILTER_NAMES[state.filter]}: ${p} proc best of 3 = ${fmt(best.stats.total_time)}`);
+    }
+    drawChart(rows);
+    $("bench-note").textContent = `${FILTER_NAMES[state.filter]} on ${state.w} × ${state.h}, fastest of 3 runs each. ` +
+      `The dashed marks show perfect speedup.`;
+    say("Comparison finished.");
+  } catch (err) { say(err.message, true); log("Error: " + err.message); }
+  setBusy(false);
+});
+
+function drawChart(rows) {
+  const c = $("chart"), ctx = c.getContext("2d"), dpr = devicePixelRatio || 1;
+  const W = c.clientWidth, H = c.clientHeight;
+  c.width = W * dpr; c.height = H * dpr; ctx.scale(dpr, dpr);
+  const css = getComputedStyle(document.documentElement);
+  const ink = css.getPropertyValue("--ink"), muted = css.getPropertyValue("--graphite"), rule = css.getPropertyValue("--rule");
+  const pad = { l: 34, r: 8, t: 18, b: 44 };
+  const speed = rows.map((r) => rows[0].t / r.t);
+  const maxY = Math.max(...rows.map((r) => r.p), Math.ceil(Math.max(...speed)));
+  const y = (v) => H - pad.b - (H - pad.t - pad.b) * v / maxY;
+  ctx.clearRect(0, 0, W, H);
+  ctx.font = "13px 'Fira UI', sans-serif"; ctx.textBaseline = "middle";
+  for (let v = 0; v <= maxY; v += 2) {
+    ctx.strokeStyle = rule; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(pad.l, y(v)); ctx.lineTo(W - pad.r, y(v)); ctx.stroke();
+    ctx.fillStyle = muted; ctx.textAlign = "right"; ctx.fillText(`${v}×`, pad.l - 8, y(v));
+  }
+  const bw = (W - pad.l - pad.r) / rows.length;
+  rows.forEach((r, i) => {
+    const cx = pad.l + bw * (i + 0.5), w = Math.min(54, bw * 0.5);
+    ctx.fillStyle = ink; ctx.fillRect(cx - w / 2, y(speed[i]), w, y(0) - y(speed[i]));
+    ctx.setLineDash([4, 3]); ctx.strokeStyle = muted; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(cx - w / 2 - 6, y(r.p)); ctx.lineTo(cx + w / 2 + 6, y(r.p)); ctx.stroke(); ctx.setLineDash([]);
+    ctx.textAlign = "center"; ctx.fillStyle = ink; ctx.font = "600 13px 'Fira UI', sans-serif";
+    ctx.fillText(`${speed[i].toFixed(2)}×`, cx, y(speed[i]) - 10);
+    ctx.font = "13px 'Fira UI', sans-serif"; ctx.fillStyle = ink;
+    ctx.fillText(`${r.p} process${r.p > 1 ? "es" : ""}`, cx, H - pad.b + 16);
+    ctx.fillStyle = muted; ctx.fillText(fmt(r.t), cx, H - pad.b + 33);
+  });
+}
+
+/* ---------- batch mode ---------- */
+state.mode = "single";
+const B = { files: [], schedule: "dynamic", runs: {}, busy: false };
+
+function setMode(m) {
+  state.mode = m; document.body.dataset.mode = m; pressGroup("modes", m);
+  const one = $("procs").querySelector('[data-v="1"]');
+  one.disabled = m === "batch";
+  if (m === "batch" && state.procs === 1) $("procs").querySelector('[data-v="4"]').click();
+  splitHint(); refreshButtons();
+}
+$("modes").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) setMode(b.dataset.v); });
+$("schedules").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  B.schedule = b.dataset.v; pressGroup("schedules", B.schedule);
+});
+function bsay(t, err = false) { $("bmsg").textContent = t; $("bmsg").className = "msg" + (err ? " err" : ""); }
+
+function setBatchFiles(list) {
+  const files = [...list].filter((f) => f.type.startsWith("image/"));
+  if (!files.length) { bsay("None of those files are images. Choose PNG or JPG files.", true); return; }
+  if (files.length > 100) { bsay(`That is ${files.length} images. Choose 100 or fewer.`, true); return; }
+  B.files = files; B.runs = {};
+  const mb = files.reduce((a, f) => a + f.size, 0) / 1048576;
+  $("bfile-meta").hidden = false;
+  $("bfile-meta").textContent = `${files.length} images, ${mb.toFixed(1)} MB`;
+  $("bempty").hidden = false; $("bresults").hidden = true;
+  bsay("Ready. Choose how images are handed out and press Run batch.");
+  refreshButtons();
+}
+$("bfile").addEventListener("change", (e) => setBatchFiles(e.target.files));
+const bdrop = $("bdrop");
+["dragenter", "dragover"].forEach((ev) => bdrop.addEventListener(ev, (e) => { e.preventDefault(); bdrop.classList.add("over"); }));
+["dragleave", "drop"].forEach((ev) => bdrop.addEventListener(ev, (e) => { e.preventDefault(); bdrop.classList.remove("over"); }));
+bdrop.addEventListener("drop", (e) => setBatchFiles(e.dataTransfer.files));
+$("bsample").addEventListener("click", async () => {
+  bsay("Loading the test batch…");
+  const names = await (await fetch("/api/samples/batch")).json();
+  if (!names.length) { bsay("The test batch is missing. Run make_samples.py in the project folder.", true); return; }
+  const files = await Promise.all(names.map(async (n) => new File([await (await fetch(`/samples/batch/${n}`)).blob()], n, { type: "image/jpeg" })));
+  setBatchFiles(files);
+});
+
+const toBase64 = (f) => new Promise((res, rej) => {
+  const r = new FileReader();
+  r.onload = () => res(r.result.slice(r.result.indexOf(",") + 1));
+  r.onerror = () => rej(new Error(`Could not read ${f.name}.`));
+  r.readAsDataURL(f);
+});
+
+async function api(url, opts) {
+  let res;
+  try { res = await fetch(url, opts); }
+  catch { throw new Error("The gateway is not responding. Check that gateway.py is still running."); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Request failed (HTTP ${res.status}).`);
+  return data;
+}
+
+async function runBatch(mode, payloadImages) {
+  const { job } = await api("/api/batch", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ filter: state.filter, procs: state.procs, mode, images: payloadImages }) });
+  const run = { job, mode, workers: state.procs - 1, events: [], total: payloadImages.length, makespan: null };
+  B.runs[mode] = run;
+  $(`tl-${mode}-box`).hidden = false;
+  log(`Batch job ${job}: ${run.total} images, ${state.procs} processes, ${mode === "dynamic" ? "next free worker" : "fixed split"}`);
+  while (true) {
+    const st = await api(`/api/batch/${job}?since=${run.events.length}`);
+    run.events.push(...st.events);
+    const label = st.state === "queued" ? "Waiting for the compute server to finish another job…" : `${run.events.length} of ${run.total} done`;
+    $("bprogress-text").textContent = label;
+    $("bprogress").style.width = `${(100 * run.events.length / run.total).toFixed(1)}%`;
+    drawTimelines();
+    if (st.state === "error") throw new Error(st.error);
+    if (st.state === "done") { run.makespan = st.makespan; break; }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  drawTimelines();
+  log(`Batch job ${job} done in ${fmt(run.makespan)}`);
+  return run;
+}
+
+function drawTimelines() {
+  const runs = Object.values(B.runs);
+  const maxT = Math.max(0.5, ...runs.map((r) => r.makespan || Math.max(0, ...r.events.map((e) => e.end)) * 1.15));
+  for (const r of runs) drawTimeline($(`tl-${r.mode}`), r, maxT);
+}
+
+function drawTimeline(c, run, maxT) {
+  const rowH = 26, gap = 6, top = 4, axis = 26, labelW = 86;
+  const H = top + run.workers * (rowH + gap) + axis;
+  const W = c.clientWidth, dpr = devicePixelRatio || 1;
+  c.style.height = `${H}px`; c.width = W * dpr; c.height = H * dpr;
+  const ctx = c.getContext("2d"); ctx.scale(dpr, dpr);
+  const css = getComputedStyle(document.documentElement);
+  const ink = css.getPropertyValue("--ink"), muted = css.getPropertyValue("--graphite"), rule = css.getPropertyValue("--rule");
+  const x = (t) => labelW + (W - labelW - 10) * t / maxT;
+  ctx.font = "13px 'Fira UI', sans-serif"; ctx.textBaseline = "middle";
+  // time grid
+  const step = maxT > 4 ? 1 : maxT > 2 ? 0.5 : 0.25;
+  for (let t = 0; t <= maxT + 1e-9; t += step) {
+    ctx.strokeStyle = rule; ctx.beginPath(); ctx.moveTo(x(t), top); ctx.lineTo(x(t), H - axis + 4); ctx.stroke();
+    ctx.fillStyle = muted; ctx.textAlign = "center"; ctx.fillText(`${+t.toFixed(2)} s`, x(t), H - axis / 2 + 2);
+  }
+  for (let w = 1; w <= run.workers; w++) {
+    const y = top + (w - 1) * (rowH + gap);
+    ctx.fillStyle = ink; ctx.textAlign = "left"; ctx.fillText(`Process ${w}`, 0, y + rowH / 2);
+  }
+  for (const e of run.events) {
+    const y = top + (e.rank - 1) * (rowH + gap);
+    const x0 = x(e.start), bw = Math.max(2, x(e.end) - x0 - 1);
+    ctx.fillStyle = RANK_COLORS[e.rank % 8]; ctx.fillRect(x0, y, bw, rowH);
+    if (bw > 22) { ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.font = "500 12px 'Fira UI', sans-serif";
+                   ctx.fillText(String(e.index + 1), x0 + bw / 2, y + rowH / 2); ctx.font = "13px 'Fira UI', sans-serif"; }
+  }
+  if (run.makespan) {
+    ctx.strokeStyle = ink; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x(run.makespan), top - 2); ctx.lineTo(x(run.makespan), H - axis + 4); ctx.stroke(); ctx.lineWidth = 1;
+  }
+  const busy = workerBusy(run);
+  const longest = Math.max(...busy.map((b) => b.busy)), shortest = Math.min(...busy.map((b) => b.busy));
+  $(`tl-${run.mode}-note`).textContent = run.makespan
+    ? `Finished in ${fmt(run.makespan)}. Busiest worker ${fmt(longest)}, least busy ${fmt(shortest)}. Numbers on the bars are image numbers.`
+    : `${run.events.length} of ${run.total} images done…`;
+}
+
+function workerBusy(run) {
+  return [...Array(run.workers)].map((_, i) => {
+    const mine = run.events.filter((e) => e.rank === i + 1);
+    return { rank: i + 1, host: mine[0]?.host || "", count: mine.length, busy: mine.reduce((a, e) => a + e.end - e.start, 0) };
+  });
+}
+
+async function finishBatch(run) {
+  const busy = workerBusy(run);
+  $("b-total").classList.remove("idle");
+  $("b-total").textContent = fmt(run.makespan);
+  $("b-total-label").textContent = `Total time, ${run.mode === "dynamic" ? "next free worker" : "fixed split"}, ${run.workers} workers`;
+  $("b-rate").textContent = (run.total / run.makespan).toFixed(1);
+  const idle = 1 - busy.reduce((a, b) => a + b.busy, 0) / (run.workers * run.makespan);
+  $("b-idle").textContent = `${Math.max(0, 100 * idle).toFixed(0)}%`;
+  const top = busy.reduce((a, b) => (b.count > a.count ? b : a));
+  $("b-max").textContent = `${top.count} of ${run.total} (process ${top.rank})`;
+  const d = B.runs.dynamic, st = B.runs.static;
+  if (d?.makespan && st?.makespan) {
+    $("b-gain").classList.remove("idle");
+    $("b-gain").textContent = `${(st.makespan / d.makespan).toFixed(2)}×`;
+    $("b-gain-label").textContent = `Next free worker was faster than fixed split (${fmt(st.makespan)})`;
+  } else {
+    $("b-gain").classList.add("idle"); $("b-gain").textContent = "–";
+    $("b-gain-label").textContent = "Press Compare both ways to see the difference";
+  }
+  const maxBusy = Math.max(...busy.map((b) => b.busy)) || 1;
+  $("branks").replaceChildren(...busy.map((b) => {
+    const li = document.createElement("li");
+    li.innerHTML = `<span class="sw" style="background:${RANK_COLORS[b.rank % 8]}"></span>
+      <span>Process ${b.rank}</span>
+      <span class="rowline"><span class="rows">${b.count} image${b.count === 1 ? "" : "s"} on ${b.host}, idle ${fmt(Math.max(0, run.makespan - b.busy))}</span>
+        <span class="meter"><i style="width:${(100 * b.busy / maxBusy).toFixed(0)}%"></i></span></span>
+      <span class="ms">${fmt(b.busy)}</span>`;
+    return li;
+  }));
+  const thumbs = await api(`/api/batch/${run.job}/thumbs`);
+  $("bthumbs").replaceChildren(...thumbs.map((t) => {
+    const f = document.createElement("figure");
+    f.innerHTML = `<img alt="" style="border-top-color:${RANK_COLORS[t.rank % 8]}" src="data:image/jpeg;base64,${t.thumb}">
+      <figcaption>${t.index + 1}. ${t.name.replace(/[<>&]/g, "")}<br>Process ${t.rank}</figcaption>`;
+    return f;
+  }));
+  $("bzip").href = `/api/batch/${run.job}/zip`; $("bzip").hidden = false;
+}
+
+async function batchAction(modes) {
+  B.busy = true; setBusy(true);
+  try {
+    bsay(`Reading ${B.files.length} images…`);
+    const images = await Promise.all(B.files.map(async (f) => ({ name: f.name, data: await toBase64(f) })));
+    B.runs = {};
+    $("tl-dynamic-box").hidden = $("tl-static-box").hidden = true;
+    $("bempty").hidden = true; $("bresults").hidden = false;
+    $("bthumbs").replaceChildren(); $("bzip").hidden = true;
+    let last;
+    for (const m of modes) {
+      bsay(`Running: ${m === "dynamic" ? "next free worker" : "fixed split"}…`);
+      last = await runBatch(m, images);
+    }
+    await finishBatch(modes.length > 1 ? B.runs.dynamic : last);
+    bsay("Batch finished.");
+  } catch (err) { bsay(err.message, true); log("Error: " + err.message); }
+  B.busy = false; setBusy(false);
+}
+$("brun").addEventListener("click", () => batchAction([B.schedule]));
+$("bcompare").addEventListener("click", () => batchAction(["dynamic", "static"]));
+new ResizeObserver(() => Object.keys(B.runs).length && drawTimelines()).observe($("bresults"));
+
+/* ---------- server status ---------- */
+async function refreshInfo() {
+  try {
+    const d = await (await fetch("/api/info")).json();
+    state.online = d.online; state.computeUrl = d.compute_url;
+    $("dot").className = "dot " + (d.online ? "on" : "off");
+    $("status-text").textContent = d.online
+      ? `Compute server ${d.compute.host}, ${d.compute.cores} cores`
+      : "Compute server offline";
+    $("offline").hidden = d.online;
+    if (!d.online) $("offline").innerHTML =
+      `The compute server at ${d.compute_url} is not answering. Start it with <code>.venv/bin/python compute_server.py</code> and this page reconnects by itself.`;
+  } catch {
+    state.online = false; $("dot").className = "dot off";
+    $("status-text").textContent = "Gateway offline";
+    $("offline").hidden = false;
+    $("offline").innerHTML = "This page lost its connection to the gateway. Start it again with <code>./start.sh</code>, then reload.";
+  }
+  refreshButtons();
+}
+refreshInfo(); setInterval(refreshInfo, 4000);
+
+// Demo links, e.g. /#sample=test_2048.png&procs=4&run=1  (run=compare for the comparison)
+(async () => {
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get("procs")) $("procs").querySelector(`[data-v="${h.get("procs")}"]`)?.click();
+  if (h.get("filter")) $("filters").querySelector(`[data-v="${h.get("filter")}"]`)?.click();
+  if (h.get("mode") === "batch") {
+    setMode("batch");
+    if (h.get("sample")) {
+      $("bsample").click();
+      await new Promise((r) => { const t = setInterval(() => { if (B.files.length) { clearInterval(t); r(); } }, 100); });
+      await refreshInfo();
+      if (h.get("run") === "compare") $("bcompare").click(); else if (h.get("run")) $("brun").click();
+    }
+    return;
+  }
+  if (!h.get("sample")) return;
+  await loadSample(h.get("sample"));
+  await new Promise((r) => setTimeout(r, 300));
+  await refreshInfo();
+  if (h.get("run") === "compare") $("bench").click();
+  else if (h.get("run")) $("run").click();
+  if (h.get("view")) setTimeout(() => setView(h.get("view")), 1500);
+})();
+</script>
+</body>
+</html>
