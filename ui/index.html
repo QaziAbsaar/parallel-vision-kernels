@@ -47,11 +47,45 @@
   .path li::after { content: ""; position: absolute; left: 18px; right: 18px; bottom: 0; height: 2px;
                     background: var(--ink); transform: scaleX(0); transform-origin: left; }
   .path li:first-child::after { left: 0; }
-  .busy .path li::after { animation: travel 1.6s linear infinite; }
-  .busy .path li:nth-child(2)::after { animation-delay: .4s; }
-  .busy .path li:nth-child(3)::after { animation-delay: .8s; }
-  .busy .path li:nth-child(4)::after { animation-delay: 1.2s; }
-  @keyframes travel { 0% { transform: scaleX(0); } 25% { transform: scaleX(1); } 50%, 100% { transform: scaleX(1); opacity: 0; } }
+  /* in-flight packet: rides each hop in reading order, Browser to MPI in ink, back as the reply in green */
+  .path li { --pl: 18px; --pr: 18px; }
+  .path li:first-child { --pl: 0px; }
+  .path li::before { content: ""; position: absolute; bottom: -2px; left: var(--pl); width: 6px; height: 6px;
+                     border-radius: 50%; background: var(--ink); opacity: 0; z-index: 1; }
+  .busy .path li::after { transform: scaleX(1); background: var(--rule); }
+  .busy .path li::before { animation: hop1 3.2s linear infinite; }
+  .busy .path li:nth-child(2)::before { animation-name: hop2; }
+  .busy .path li:nth-child(3)::before { animation-name: hop3; }
+  .busy .path li:nth-child(4)::before { animation-name: hop4; }
+  @keyframes hop1 {
+    0% { left: var(--pl); opacity: 1; background: var(--ink); }
+    12.5% { left: calc(100% - var(--pr) - 6px); opacity: 1; background: var(--ink); }
+    13%, 87% { left: calc(100% - var(--pr) - 6px); opacity: 0; background: var(--ok); }
+    87.5% { left: calc(100% - var(--pr) - 6px); opacity: 1; background: var(--ok); }
+    100% { left: var(--pl); opacity: 1; background: var(--ok); } }
+  @keyframes hop2 {
+    0%, 12% { left: var(--pl); opacity: 0; background: var(--ink); }
+    12.5% { left: var(--pl); opacity: 1; background: var(--ink); }
+    25% { left: calc(100% - var(--pr) - 6px); opacity: 1; background: var(--ink); }
+    25.5%, 74.5% { left: calc(100% - var(--pr) - 6px); opacity: 0; background: var(--ok); }
+    75% { left: calc(100% - var(--pr) - 6px); opacity: 1; background: var(--ok); }
+    87.5% { left: var(--pl); opacity: 1; background: var(--ok); }
+    88%, 100% { left: var(--pl); opacity: 0; background: var(--ok); } }
+  @keyframes hop3 {
+    0%, 24.5% { left: var(--pl); opacity: 0; background: var(--ink); }
+    25% { left: var(--pl); opacity: 1; background: var(--ink); }
+    37.5% { left: calc(100% - var(--pr) - 6px); opacity: 1; background: var(--ink); }
+    38%, 62% { left: calc(100% - var(--pr) - 6px); opacity: 0; background: var(--ok); }
+    62.5% { left: calc(100% - var(--pr) - 6px); opacity: 1; background: var(--ok); }
+    75% { left: var(--pl); opacity: 1; background: var(--ok); }
+    75.5%, 100% { left: var(--pl); opacity: 0; background: var(--ok); } }
+  @keyframes hop4 {
+    0%, 37% { left: var(--pl); opacity: 0; background: var(--ink); }
+    37.5% { left: var(--pl); opacity: 1; background: var(--ink); }
+    49.9% { left: calc(100% - var(--pr) - 6px); opacity: 1; background: var(--ink); }
+    50% { left: calc(100% - var(--pr) - 6px); opacity: 1; background: var(--ok); }
+    62.5% { left: var(--pl); opacity: 1; background: var(--ok); }
+    63%, 100% { left: var(--pl); opacity: 0; background: var(--ok); } }
   .status { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--graphite); }
   .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--rule); flex: none; }
   .dot.on { background: var(--ok); } .dot.off { background: var(--bad); }
@@ -142,7 +176,8 @@
   .sw { width: 14px; height: 14px; border-radius: 3px; }
   .ranks .rows { color: var(--graphite); }
   .meter { height: 6px; border-radius: 3px; background: var(--rule); overflow: hidden; grid-column: 3; }
-  .meter i { display: block; height: 100%; background: var(--ink); }
+  .meter i { display: block; height: 100%; background: var(--ink); animation: grow .6s cubic-bezier(.2,.7,.3,1) both; }
+  @keyframes grow { from { width: 0; } }
   .ranks .ms { text-align: right; font-weight: 500; }
   .ranks .rowline { grid-column: 3; display: flex; flex-direction: column; gap: 4px; }
   #chart { width: 100%; height: 240px; display: block; }
@@ -181,13 +216,16 @@
     .main { padding: 18px 16px 32px; }
     .top { padding: 14px 16px; }
     .path { margin-left: 0; flex-wrap: wrap; row-gap: 6px; }
-    .path li { padding: 2px 12px 4px; }
+    .path li { padding: 2px 12px 4px; --pl: 12px; --pr: 12px; }
     .path li::after { left: 12px; right: 12px; }
     .stage { height: auto; min-height: 0; padding: 10px; }
     .small-stats { margin-left: 0; }
     .big { font-size: 42px; }
   }
-  @media (prefers-reduced-motion: reduce) { .busy .path li::after { animation: none; transform: scaleX(1); } }
+  @media (prefers-reduced-motion: reduce) {
+    .busy .path li::before, .meter i { animation: none; }
+    .busy .path li::after { background: var(--ink); }
+  }
 </style>
 </head>
 <body data-mode="single">
@@ -377,6 +415,39 @@ const state = { file: null, w: 0, h: 0, filter: "pipeline", procs: 4, view: "ori
 const FILTER_NAMES = { gray: "Grayscale", blur: "Gaussian blur", sobel: "Edges", pipeline: "All three" };
 
 const fmt = (s) => (s < 1 ? `${(s * 1000).toFixed(s < 0.01 ? 1 : 0)} ms` : `${s.toFixed(2)} s`);
+/* ---------- motion ---------- */
+// One rAF loop per key; starting a new one cancels the old, so a new result never fights a running animation.
+const tweens = new Map();
+function tween(key, ms, frame) {
+  const old = tweens.get(key);
+  if (old) { cancelAnimationFrame(old.raf); clearTimeout(old.timer); tweens.delete(key); }
+  if (!frame) return;
+  if (reduceMotion || !ms) { frame(1, 1); return; }
+  const t0 = performance.now(), job = {};
+  const tick = (now) => {
+    const raw = Math.min(1, Math.max(0, (now - t0) / ms));
+    frame(1 - (1 - raw) ** 3, raw);
+    if (raw < 1) job.raf = requestAnimationFrame(tick); else tween(key);
+  };
+  // rAF pauses in hidden tabs: the timer makes sure the final state always lands
+  if (ms < 60000) job.timer = setTimeout(() => tweens.get(key) === job && (tween(key), frame(1, 1)), ms + 100);
+  tweens.set(key, job);
+  tick(t0);
+}
+// Big numbers count to their value, from the previous value when the unit matches (shows what changed).
+function setNum(id, text) {
+  const el = $(id), m = /^(\d+(?:\.(\d+))?)(.*)$/.exec(text);
+  const prev = /^(\d+(?:\.\d+)?)(.*)$/.exec(el.textContent);
+  const live = el.closest("[aria-live]");
+  if (!m || el.textContent === text) { tween(id); el.textContent = text; live.removeAttribute("aria-busy"); return; }
+  const to = +m[1], dp = (m[2] || "").length, from = prev && prev[2] === m[3] ? +prev[1] : 0;
+  live.setAttribute("aria-busy", "true");   // announce only the final value
+  tween(id, 500, (p, raw) => {
+    el.textContent = raw < 1 ? (from + (to - from) * p).toFixed(dp) + m[3] : text;
+    if (raw === 1) live.removeAttribute("aria-busy");
+  });
+}
+
 function log(t) { $("log").textContent = `${new Date().toLocaleTimeString()}  ${t}\n` + $("log").textContent; }
 function say(t, err = false) { $("msg").textContent = t; $("msg").className = "msg" + (err ? " err" : ""); }
 
@@ -500,6 +571,33 @@ function drawBands(revealUpTo = Infinity) {
   });
 }
 
+/* While a run is in flight: each process's rows light up in its colour, with all scan lines moving at once */
+let scanning = false;
+function startScan(procs) {
+  stopScan();
+  if (!state.h) return;
+  scanning = true;
+  const base = Math.floor(state.h / procs), extra = state.h % procs, bands = [];
+  for (let i = 0, r = 0; i < procs; i++) { const n = base + (i < extra ? 1 : 0); bands.push([r, n]); r += n; }
+  const c = $("bands"), t0 = performance.now();
+  tween("scan", 1e9, () => {
+    const W = c.clientWidth, H = c.clientHeight, dpr = devicePixelRatio || 1, ctx = c.getContext("2d");
+    c.width = W * dpr; c.height = H * dpr; ctx.scale(dpr, dpr);
+    const f = ((performance.now() - t0) / 1400) % 1, sc = H / state.h;
+    bands.forEach(([r0, n], i) => {
+      const y = r0 * sc, h = n * sc;
+      ctx.fillStyle = RANK_COLORS[i % 8];
+      ctx.globalAlpha = 0.12; ctx.fillRect(0, y, W, h);
+      ctx.globalAlpha = 1; ctx.fillRect(0, y, 5, h);
+      if (i > 0) ctx.fillRect(0, y - 1, W, 2);
+      if (reduceMotion) return;
+      ctx.globalAlpha = 0.2; ctx.fillRect(0, y, W, h * f);
+      ctx.globalAlpha = 0.9; ctx.fillRect(0, y + h * f - 1, W, 2);
+    });
+  });
+}
+function stopScan() { tween("scan"); scanning = false; }
+
 /* Reveal the result band by band, in the order the blocks were gathered */
 function revealResult() {
   const s = state.last.stats, res = $("img-res");
@@ -523,7 +621,7 @@ function refreshButtons() {
   const bcan = typeof B !== "undefined" && B.files.length > 0 && !state.busy && state.online;
   $("brun").disabled = $("bcompare").disabled = !bcan;
 }
-function setBusy(on) { state.busy = on; $("top").classList.toggle("busy", on); refreshButtons(); }
+function setBusy(on) { if (!on && scanning) { stopScan(); drawBands(); } state.busy = on; $("top").classList.toggle("busy", on); refreshButtons(); }
 
 async function runJob(filter, procs) {
   let res;
@@ -535,7 +633,8 @@ async function runJob(filter, procs) {
 }
 
 function resetReadout() {
-  ["t-total", "t-speed", "t-comp", "t-comm", "t-rt"].forEach((id) => ($(id).textContent = "–"));
+  stopScan(); ["t-total", "t-speed"].forEach((id) => setNum(id, "–"));
+  ["t-comp", "t-comm", "t-rt"].forEach((id) => ($(id).textContent = "–"));
   $("t-total").classList.add("idle"); $("t-speed").classList.add("idle");
   $("t-total-label").textContent = "MPI time"; $("t-speed-label").textContent = "Speedup over 1 process";
   $("ranks").innerHTML = '<li style="display:block;color:var(--graphite)">Run a filter to see how the rows were split.</li>';
@@ -546,14 +645,14 @@ function updateSpeed() {
   const base = s && state.baseline[s.filter];
   if (!s) return;
   $("t-speed").classList.toggle("idle", s.processes > 1 && !base);
-  if (s.processes === 1) { $("t-speed").textContent = "1.00×"; $("t-speed-label").textContent = "This run is the baseline"; }
-  else if (base) { $("t-speed").textContent = `${(base / s.total_time).toFixed(2)}×`; $("t-speed-label").textContent = `Faster than 1 process (${fmt(base)})`; }
-  else { $("t-speed").textContent = "–"; $("t-speed-label").textContent = "Run with 1 process first to get the speedup"; }
+  if (s.processes === 1) { setNum("t-speed", "1.00×"); $("t-speed-label").textContent = "This run is the baseline"; }
+  else if (base) { setNum("t-speed", `${(base / s.total_time).toFixed(2)}×`); $("t-speed-label").textContent = `Faster than 1 process (${fmt(base)})`; }
+  else { setNum("t-speed", "–"); $("t-speed-label").textContent = "Run with 1 process first to get the speedup"; }
 }
 
 function showResult(data, animate = true) {
   const s = data.stats;
-  state.last = data;
+  state.last = data; stopScan();
   if (s.processes === 1) state.baseline[s.filter] = Math.min(state.baseline[s.filter] || Infinity, s.total_time);
   const src = "data:image/png;base64," + data.image;
   $("img-res").src = src; $("dl").href = src; $("dl").hidden = false;
@@ -564,7 +663,7 @@ function showResult(data, animate = true) {
   if (state.view === "orig") setView("res");
 
   $("t-total").classList.remove("idle");
-  $("t-total").textContent = fmt(s.total_time);
+  setNum("t-total", fmt(s.total_time));
   $("t-total-label").textContent = `MPI time, ${FILTER_NAMES[s.filter].toLowerCase()}, ${s.processes} process${s.processes > 1 ? "es" : ""}`;
   $("t-comp").textContent = fmt(s.compute_time);
   $("t-comm").textContent = fmt(s.comm_time);
@@ -585,7 +684,7 @@ function showResult(data, animate = true) {
 }
 
 $("run").addEventListener("click", async () => {
-  setBusy(true); say(`Filtering with ${state.procs} process${state.procs > 1 ? "es" : ""}…`);
+  setBusy(true); startScan(state.procs); say(`Filtering with ${state.procs} process${state.procs > 1 ? "es" : ""}…`);
   try {
     const data = await runJob(state.filter, state.procs);
     showResult(data);
@@ -600,7 +699,7 @@ $("bench").addEventListener("click", async () => {
   const rows = [];
   try {
     for (const p of [1, 2, 4, 8]) {
-      say(`Comparing: ${p} process${p > 1 ? "es" : ""}, 3 runs…`);
+      say(`Comparing: ${p} process${p > 1 ? "es" : ""}, 3 runs…`); startScan(p);
       let best = null;
       for (let i = 0; i < 3; i++) {
         const d = await runJob(state.filter, p);
@@ -610,7 +709,7 @@ $("bench").addEventListener("click", async () => {
       showResult(best, false);
       log(`Compare ${FILTER_NAMES[state.filter]}: ${p} proc best of 3 = ${fmt(best.stats.total_time)}`);
     }
-    drawChart(rows);
+    tween("chart", 1100, (_, raw) => drawChart(rows, raw));
     $("bench-note").textContent = `${FILTER_NAMES[state.filter]} on ${state.w} × ${state.h}, fastest of 3 runs each. ` +
       `The dashed marks show perfect speedup.`;
     say("Comparison finished.");
@@ -618,7 +717,8 @@ $("bench").addEventListener("click", async () => {
   setBusy(false);
 });
 
-function drawChart(rows) {
+// t: 0..1 animation time. Bars grow left to right, then the dashed "perfect speedup" marks fade in.
+function drawChart(rows, t = 1) {
   const c = $("chart"), ctx = c.getContext("2d"), dpr = devicePixelRatio || 1;
   const W = c.clientWidth, H = c.clientHeight;
   c.width = W * dpr; c.height = H * dpr; ctx.scale(dpr, dpr);
@@ -638,11 +738,14 @@ function drawChart(rows) {
   const bw = (W - pad.l - pad.r) / rows.length;
   rows.forEach((r, i) => {
     const cx = pad.l + bw * (i + 0.5), w = Math.min(54, bw * 0.5);
-    ctx.fillStyle = ink; ctx.fillRect(cx - w / 2, y(speed[i]), w, y(0) - y(speed[i]));
+    const g = 1 - (1 - Math.min(1, Math.max(0, (t - i * 0.1) / 0.5))) ** 3, v = speed[i] * g;
+    ctx.fillStyle = ink; ctx.fillRect(cx - w / 2, y(v), w, y(0) - y(v));
+    ctx.globalAlpha = Math.min(1, Math.max(0, (t - 0.75) / 0.25));
     ctx.setLineDash([4, 3]); ctx.strokeStyle = muted; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(cx - w / 2 - 6, y(r.p)); ctx.lineTo(cx + w / 2 + 6, y(r.p)); ctx.stroke(); ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
     ctx.textAlign = "center"; ctx.fillStyle = ink; ctx.font = "600 13px 'Fira UI', sans-serif";
-    ctx.fillText(`${speed[i].toFixed(2)}×`, cx, y(speed[i]) - 10);
+    ctx.fillText(`${v.toFixed(2)}×`, cx, y(v) - 10);
     ctx.font = "13px 'Fira UI', sans-serif"; ctx.fillStyle = ink;
     ctx.fillText(`${r.p} process${r.p > 1 ? "es" : ""}`, cx, H - pad.b + 16);
     ctx.fillStyle = muted; ctx.fillText(fmt(r.t), cx, H - pad.b + 33);
@@ -737,6 +840,7 @@ function drawTimelines() {
   for (const r of runs) drawTimeline($(`tl-${r.mode}`), r, maxT);
 }
 
+let tlRedraw = 0;
 function drawTimeline(c, run, maxT) {
   const rowH = 26, gap = 6, top = 4, axis = 26, labelW = 86;
   const H = top + run.workers * (rowH + gap) + axis;
@@ -757,9 +861,14 @@ function drawTimeline(c, run, maxT) {
     const y = top + (w - 1) * (rowH + gap);
     ctx.fillStyle = ink; ctx.textAlign = "left"; ctx.fillText(`Process ${w}`, 0, y + rowH / 2);
   }
+  const now = performance.now();
   for (const e of run.events) {
     const y = top + (e.rank - 1) * (rowH + gap);
-    const x0 = x(e.start), bw = Math.max(2, x(e.end) - x0 - 1);
+    // a new bar draws in over 200 ms from its start time instead of popping in
+    e.seen ??= reduceMotion ? 0 : now;
+    const grow = Math.min(1, (now - e.seen) / 200);
+    if (grow < 1) tlRedraw ||= requestAnimationFrame(() => { tlRedraw = 0; drawTimelines(); });
+    const x0 = x(e.start), bw = Math.max(2, (x(e.end) - x0 - 1) * (1 - (1 - grow) ** 2));
     ctx.fillStyle = RANK_COLORS[e.rank % 8]; ctx.fillRect(x0, y, bw, rowH);
     if (bw > 22) { ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.font = "500 12px 'Fira UI', sans-serif";
                    ctx.fillText(String(e.index + 1), x0 + bw / 2, y + rowH / 2); ctx.font = "13px 'Fira UI', sans-serif"; }
@@ -784,7 +893,7 @@ function workerBusy(run) {
 async function finishBatch(run) {
   const busy = workerBusy(run);
   $("b-total").classList.remove("idle");
-  $("b-total").textContent = fmt(run.makespan);
+  setNum("b-total", fmt(run.makespan));
   $("b-total-label").textContent = `Total time, ${run.mode === "dynamic" ? "next free worker" : "fixed split"}, ${run.workers} workers`;
   $("b-rate").textContent = (run.total / run.makespan).toFixed(1);
   const idle = 1 - busy.reduce((a, b) => a + b.busy, 0) / (run.workers * run.makespan);
@@ -794,10 +903,10 @@ async function finishBatch(run) {
   const d = B.runs.dynamic, st = B.runs.static;
   if (d?.makespan && st?.makespan) {
     $("b-gain").classList.remove("idle");
-    $("b-gain").textContent = `${(st.makespan / d.makespan).toFixed(2)}×`;
+    setNum("b-gain", `${(st.makespan / d.makespan).toFixed(2)}×`);
     $("b-gain-label").textContent = `Next free worker was faster than fixed split (${fmt(st.makespan)})`;
   } else {
-    $("b-gain").classList.add("idle"); $("b-gain").textContent = "–";
+    $("b-gain").classList.add("idle"); setNum("b-gain", "–");
     $("b-gain-label").textContent = "Press Compare both ways to see the difference";
   }
   const maxBusy = Math.max(...busy.map((b) => b.busy)) || 1;
